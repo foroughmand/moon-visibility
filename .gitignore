@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+.venv2/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+*.so
+
+# JPL ephemeris (large, downloaded automatically by Skyfield)
+de421.bsp
+*.bsp
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.local

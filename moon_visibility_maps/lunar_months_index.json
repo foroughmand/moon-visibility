@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-03-20T02:32:24.107475+00:00",
+  "lat_step": 1,
+  "lon_step": 1,
+  "years": [
+    2026
+  ],
+  "lunar_months": [
+    {
+      "lunar_month_id": "LM-03",
+      "lunar_month_name": "Shawwal",
+      "hijri_year": 1447,
+      "label": "LM-03 - Shawwal 1447 AH (start ~ 2026-03-18)",
+      "conjunction_date": "2026-03-19",
+      "candidate_dates": [
+        "2026-03-18",
+        "2026-03-19",
+        "2026-03-20"
+      ],
+      "start_hint": "2026-03-18",
+      "year": 2026,
+      "lunar_month_key": "2026_LM-03",
+      "data_file": "2026_LM-03.csv"
+    }
+  ]
+}

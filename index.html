@@ -1,0 +1,1792 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Moon Visibility Maps</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(140px, 280px));
+        gap: 12px;
+        align-items: end;
+        margin-bottom: 16px;
+      }
+      label {
+        display: block;
+        font-size: 0.9rem;
+        margin-bottom: 6px;
+      }
+      select {
+        width: 100%;
+        padding: 8px;
+      }
+      .maps {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .date-block {
+        margin: 20px 0 24px;
+      }
+      .date-title {
+        margin: 0 0 10px;
+      }
+      .chart {
+        min-height: 480px;
+        border: 1px solid #8884;
+        border-radius: 6px;
+      }
+      .hint {
+        margin: 8px 0 14px;
+        opacity: 0.85;
+        font-size: 0.92rem;
+      }
+      @media (max-width: 900px) {
+        .controls,
+        .maps {
+          grid-template-columns: 1fr;
+        }
+        .controls.compare-four {
+          grid-template-columns: 1fr;
+        }
+      }
+      .controls.compare-four {
+        grid-template-columns: repeat(4, minmax(120px, 1fr));
+      }
+      .compare-panel {
+        margin: 0 0 18px;
+        padding: 14px;
+        border: 1px solid #8884;
+        border-radius: 8px;
+        background: #f8f9fb;
+      }
+      .compare-panel h4 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+      }
+      .compare-search-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .compare-search-row input[type="text"] {
+        flex: 1 1 220px;
+        min-width: 180px;
+        padding: 8px;
+      }
+      .photon-results {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+        max-height: 200px;
+        overflow: auto;
+        border: 1px solid #ccc6;
+        border-radius: 6px;
+        background: #fff;
+      }
+      .photon-results li {
+        padding: 8px 10px;
+        cursor: pointer;
+        border-bottom: 1px solid #eee;
+        font-size: 0.9rem;
+      }
+      .photon-results li:hover {
+        background: #e8f4ff;
+      }
+      .city-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+        min-height: 32px;
+      }
+      .city-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: #e3e8ef;
+        font-size: 0.88rem;
+      }
+      .city-chip button {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        font-size: 1.1rem;
+        line-height: 1;
+        padding: 0 2px;
+        color: #555;
+      }
+      .compare-error {
+        padding: 14px;
+        background: #ffebee;
+        border-radius: 8px;
+        color: #333;
+      }
+      .compare-error pre {
+        background: #fff;
+        padding: 8px;
+        overflow: auto;
+      }
+      .compare-chart-block {
+        margin: 20px 0 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>Global Moon Visibility</h2>
+      <div class="hint">
+        Select year and lunar month. Candidate dates use −1…+1 days around conjunction (see generator).
+        <strong>Tile colors:</strong> “Visibility class” shows A–F / A–D only (same class = same color everywhere).
+        “Numeric score” uses the old Turbo-style scale for <em>v</em> or <em>q</em> inside a class (e.g. all Yallop F
+        can still look blue-to-red by number — that is not a different visibility class).
+      </div>
+      <div class="controls compare-four">
+        <div>
+          <label for="yearSelect">Year</label>
+          <select id="yearSelect"></select>
+        </div>
+        <div>
+          <label for="lunarMonthSelect">Lunar Month</label>
+          <select id="lunarMonthSelect"></select>
+        </div>
+        <div id="colorModeWrap">
+          <label for="colorModeSelect">Tile colors</label>
+          <select id="colorModeSelect">
+            <option value="class" selected>Visibility class (A–F / A–D)</option>
+            <option value="numeric">Numeric score (Odeh v / Yallop q, Turbo)</option>
+          </select>
+        </div>
+        <div>
+          <label for="viewModeSelect">View</label>
+          <select id="viewModeSelect">
+            <option value="grid" selected>Global grid maps</option>
+            <option value="compare">Compare cities</option>
+          </select>
+        </div>
+      </div>
+      <div id="comparePanel" class="compare-panel" style="display: none">
+        <h4>Compare cities (same lunar month candidate dates)</h4>
+        <p class="hint" style="margin-top: 0">
+          Search uses <strong>Photon</strong> (OpenStreetMap,
+          <a href="https://photon.komoot.io" target="_blank" rel="noopener">photon.komoot.io</a>). Charts use the same
+          Odeh/Yallop math as the generator via a <strong>local</strong> API —
+          <code>python city_compare_server.py</code> (default
+          <code>http://127.0.0.1:5051/api/city-metrics</code>).
+        </p>
+        <div class="compare-search-row">
+          <input type="text" id="citySearch" placeholder="Search city or place…" autocomplete="off" />
+          <button type="button" id="loadCompareChartsBtn">Load charts</button>
+          <button type="button" id="exportCompareNotebookBtn" disabled>Export Jupyter (.ipynb)</button>
+          <button type="button" id="exportComparePdfPyBtn" disabled>Export PDF Python (.py)</button>
+        </div>
+        <ul id="photonResults" class="photon-results" style="display: none"></ul>
+        <div id="cityChips" class="city-chips"></div>
+      </div>
+      <div id="mapsContainer"></div>
+    </div>
+
+    <script>
+      const dataBasePath = "./moon_visibility_maps/";
+      const indexPath = `${dataBasePath}lunar_months_index.json`;
+      /** Local metrics API — must match city_compare_server.py --port */
+      const CITY_METRICS_API = "http://127.0.0.1:5051/api/city-metrics";
+      const PHOTON_API = "https://photon.komoot.io/api/";
+
+      const yearSelect = document.getElementById("yearSelect");
+      const lunarMonthSelect = document.getElementById("lunarMonthSelect");
+      const colorModeSelect = document.getElementById("colorModeSelect");
+      const viewModeSelect = document.getElementById("viewModeSelect");
+      const comparePanel = document.getElementById("comparePanel");
+      const colorModeWrap = document.getElementById("colorModeWrap");
+      const citySearch = document.getElementById("citySearch");
+      const photonResults = document.getElementById("photonResults");
+      const cityChips = document.getElementById("cityChips");
+      const loadCompareChartsBtn = document.getElementById("loadCompareChartsBtn");
+      const exportCompareNotebookBtn = document.getElementById("exportCompareNotebookBtn");
+      const exportComparePdfPyBtn = document.getElementById("exportComparePdfPyBtn");
+      const mapsContainer = document.getElementById("mapsContainer");
+
+      let allRecords = [];
+      let lunarMonths = [];
+      let selectedYear = null;
+      /** @type {Map<string, object[]>} */
+      const monthDataCache = new Map();
+      /** @type {{ id: string, label: string, lat: number, lon: number, country: string }[]} */
+      let compareCities = [];
+      let cityIdSeq = 0;
+      let photonDebounce = null;
+      let lastCompareState = null;
+      /** Plotly scatter line traces: country + coastline outlines only (like map “boundaries”). */
+      let worldOutlineTraces = [];
+
+      const COMPARE_CITIES_COOKIE = "moon_visibility_compare_cities_v1";
+      const COMPARE_CITIES_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
+
+      function getCookieValue(name) {
+        const parts = document.cookie ? document.cookie.split(";") : [];
+        for (const p of parts) {
+          const [k, ...rest] = p.trim().split("=");
+          if (k === name) return decodeURIComponent(rest.join("="));
+        }
+        return null;
+      }
+
+      function saveCompareCitiesToCookie() {
+        try {
+          const safe = compareCities
+            .slice(0, 30)
+            .map((c) => ({
+              id: c.id,
+              label: c.label,
+              lat: Number(c.lat),
+              lon: Number(c.lon),
+              country: c.country || "",
+            }))
+            .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon) && c.id);
+          const raw = JSON.stringify(safe);
+          document.cookie = `${COMPARE_CITIES_COOKIE}=${encodeURIComponent(raw)}; path=/; max-age=${COMPARE_CITIES_COOKIE_MAX_AGE_SECONDS}`;
+        } catch (e) {
+          console.warn("Could not save compare cities cookie:", e);
+        }
+      }
+
+      function loadCompareCitiesFromCookie() {
+        const raw = getCookieValue(COMPARE_CITIES_COOKIE);
+        if (!raw) return [];
+        try {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed
+            .map((c) => ({
+              id: String(c.id || ""),
+              label: String(c.label || ""),
+              lat: Number(c.lat),
+              lon: Number(c.lon),
+              country: String(c.country || ""),
+            }))
+            .filter((c) => c.id && Number.isFinite(c.lat) && Number.isFinite(c.lon));
+        } catch (e) {
+          console.warn("Could not parse compare cities cookie:", e);
+          return [];
+        }
+      }
+
+      function recomputeCityIdSeq() {
+        let maxN = 0;
+        for (const c of compareCities) {
+          const m = String(c.id || "").match(/^c(\d+)$/);
+          if (m) maxN = Math.max(maxN, Number(m[1]));
+        }
+        cityIdSeq = maxN;
+      }
+
+      function updateExportButtonsEnabled() {
+        const can =
+          viewModeSelect.value === "compare" &&
+          Array.isArray(compareCities) &&
+          compareCities.length > 0 &&
+          lunarMonthSelect.value;
+        exportCompareNotebookBtn.disabled = !can;
+        exportComparePdfPyBtn.disabled = !can;
+      }
+
+      /** Zone boundaries (same as generate_moon_maps.py). */
+      const ODEH_THRESHOLD_V = [5.65, 2.0, -0.96];
+      const YALLOP_THRESHOLD_Q = [0.216, -0.014, -0.16, -0.232, -0.293];
+
+      function uniqueNumericSorted(values) {
+        return [...new Set(values)].filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+      }
+
+      function parseCsvLine(line) {
+        const out = [];
+        let cur = "";
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const c = line[i];
+          if (c === '"') {
+            inQ = !inQ;
+            continue;
+          }
+          if (c === "," && !inQ) {
+            out.push(cur);
+            cur = "";
+            continue;
+          }
+          cur += c;
+        }
+        out.push(cur);
+        return out;
+      }
+
+      function parseCsv(text) {
+        const s = text.replace(/^\uFEFF/, "").trim();
+        if (!s) return [];
+        const lines = s.split(/\r?\n/).filter((l) => l.length);
+        const headers = parseCsvLine(lines[0]).map((h) => h.trim());
+        const rows = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cells = parseCsvLine(lines[i]);
+          const row = {};
+          headers.forEach((h, j) => {
+            let v = cells[j];
+            if (v === undefined) v = "";
+            v = typeof v === "string" ? v.trim() : v;
+            if (h === "lat" || h === "lon") {
+              row[h] = v === "" ? NaN : Number(v);
+            } else if (h === "odeh_v" || h === "yallop_q") {
+              row[h] = v === "" ? null : Number(v);
+            } else if (h === "visible_possible") {
+              row[h] = v === "True" || v === "true" || v === "1";
+            } else {
+              row[h] = v;
+            }
+          });
+          rows.push(row);
+        }
+        return rows;
+      }
+
+      function syncViewChrome() {
+        const cmp = viewModeSelect.value === "compare";
+        comparePanel.style.display = cmp ? "block" : "none";
+        colorModeWrap.style.display = cmp ? "none" : "";
+        updateExportButtonsEnabled();
+      }
+
+      function formatPhotonLabel(props) {
+        const name = props.name || props.city || props.street || "Place";
+        const st = props.state ? `, ${props.state}` : "";
+        const cc = props.country ? ` (${props.country})` : "";
+        return `${name}${st}${cc}`;
+      }
+
+      async function runPhotonSearch() {
+        const q = citySearch.value.trim();
+        photonResults.innerHTML = "";
+        if (q.length < 2) {
+          photonResults.style.display = "none";
+          return;
+        }
+        try {
+          const url = `${PHOTON_API}?q=${encodeURIComponent(q)}&limit=12&lang=en`;
+          const r = await fetch(url);
+          if (!r.ok) throw new Error(r.statusText);
+          const data = await r.json();
+          const feats = data.features || [];
+          if (!feats.length) {
+            photonResults.style.display = "none";
+            return;
+          }
+          photonResults.style.display = "block";
+          feats.forEach((f) => {
+            const li = document.createElement("li");
+            const p = f.properties || {};
+            li.textContent = formatPhotonLabel(p);
+            li.addEventListener("click", () => {
+              addCompareCity(f);
+              photonResults.style.display = "none";
+              photonResults.innerHTML = "";
+              citySearch.value = "";
+            });
+            photonResults.appendChild(li);
+          });
+        } catch (e) {
+          console.error(e);
+          photonResults.style.display = "block";
+          photonResults.innerHTML = `<li style="cursor:default;color:#b71c1c">Photon search failed: ${e.message}</li>`;
+        }
+      }
+
+      function addCompareCity(feature) {
+        const coords = feature.geometry && feature.geometry.coordinates;
+        if (!coords || coords.length < 2) return;
+        const lon = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const p = feature.properties || {};
+        const label = formatPhotonLabel(p);
+        const id = `c${++cityIdSeq}`;
+        compareCities.push({
+          id,
+          label,
+          lat,
+          lon,
+          country: p.country || "",
+        });
+        recomputeCityIdSeq();
+        saveCompareCitiesToCookie();
+        renderCityChips();
+        updateExportButtonsEnabled();
+      }
+
+      function removeCompareCity(id) {
+        compareCities = compareCities.filter((c) => c.id !== id);
+        saveCompareCitiesToCookie();
+        recomputeCityIdSeq();
+        renderCityChips();
+        updateExportButtonsEnabled();
+      }
+
+      function renderCityChips() {
+        cityChips.innerHTML = "";
+        compareCities.forEach((c) => {
+          const span = document.createElement("span");
+          span.className = "city-chip";
+          span.innerHTML = `<span>${c.label}</span><button type="button" title="Remove">×</button>`;
+          span.querySelector("button").addEventListener("click", () => removeCompareCity(c.id));
+          cityChips.appendChild(span);
+        });
+      }
+
+      function thresholdShapes(values, yaxis) {
+        return values.map((y) => ({
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: yaxis,
+          y0: y,
+          y1: y,
+          line: { color: "rgba(90,90,100,0.75)", width: 1, dash: "dash" },
+        }));
+      }
+
+      function plotCompareLineCharts(resultsByCityId, dates, cities) {
+        const tracesOdeh = [];
+        const tracesYallop = [];
+        cities.forEach((city) => {
+          const series = resultsByCityId[city.id] || [];
+          const byDate = Object.fromEntries(series.map((r) => [r.date, r]));
+          const yOdeh = dates.map((d) => {
+            const r = byDate[d];
+            if (!r || r.odeh_v == null || r.odeh_v === "") return null;
+            const v = Number(r.odeh_v);
+            return Number.isFinite(v) ? v : null;
+          });
+          const yYallop = dates.map((d) => {
+            const r = byDate[d];
+            if (!r || r.yallop_q == null || r.yallop_q === "") return null;
+            const v = Number(r.yallop_q);
+            return Number.isFinite(v) ? v : null;
+          });
+          tracesOdeh.push({
+            type: "scatter",
+            mode: "lines+markers",
+            name: city.label,
+            x: dates,
+            y: yOdeh,
+            text: dates.map((d) => {
+              const r = byDate[d];
+              if (!r) return "";
+              return `${r.status || ""} · ${r.odeh_zone || ""}`;
+            }),
+            hovertemplate: `<b>${city.label}</b><br>%{x}<br>v=%{y}<br>%{text}<extra></extra>`,
+            connectgaps: false,
+            line: { width: 2.2 },
+            marker: { size: 9 },
+          });
+          tracesYallop.push({
+            type: "scatter",
+            mode: "lines+markers",
+            name: city.label,
+            x: dates,
+            y: yYallop,
+            text: dates.map((d) => {
+              const r = byDate[d];
+              if (!r) return "";
+              return `${r.status || ""} · ${r.yallop_zone || ""}`;
+            }),
+            hovertemplate: `<b>${city.label}</b><br>%{x}<br>q=%{y}<br>%{text}<extra></extra>`,
+            connectgaps: false,
+            line: { width: 2.2 },
+            marker: { size: 9 },
+          });
+        });
+
+        const layoutOdeh = {
+          title: { text: "Odeh v — dashed lines: A/B (5.65), B/C (2), C/D (−0.96)" },
+          xaxis: { title: "Candidate date (LMT at city longitude)", tickangle: -28 },
+          yaxis: { title: "Odeh v" },
+          shapes: thresholdShapes(ODEH_THRESHOLD_V, "y"),
+          legend: { orientation: "h", y: -0.28, yanchor: "top" },
+          margin: { t: 56, b: 100, l: 56, r: 24 },
+          plot_bgcolor: "#f2f3f5",
+        };
+        const layoutYallop = {
+          title: {
+            text: "Yallop q — dashed: A/B (0.216), B/C (−0.014), C/D (−0.16), D/E (−0.232), E/F (−0.293)",
+          },
+          xaxis: { title: "Candidate date (LMT at city longitude)", tickangle: -28 },
+          yaxis: { title: "Yallop q" },
+          shapes: thresholdShapes(YALLOP_THRESHOLD_Q, "y"),
+          legend: { orientation: "h", y: -0.28, yanchor: "top" },
+          margin: { t: 56, b: 100, l: 56, r: 24 },
+          plot_bgcolor: "#f2f3f5",
+        };
+
+        Plotly.newPlot("compareOdehChart", tracesOdeh, layoutOdeh, {
+          responsive: true,
+          displaylogo: false,
+          scrollZoom: true,
+        });
+        Plotly.newPlot("compareYallopChart", tracesYallop, layoutYallop, {
+          responsive: true,
+          displaylogo: false,
+          scrollZoom: true,
+        });
+      }
+
+      function downloadText(filename, text, mimeType) {
+        const blob = new Blob([text], { type: mimeType || "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+
+      function requireCompareExportState() {
+        const key = lunarMonthSelect.value;
+        const lunarMonth = lunarMonths.find((lm) => lm.lunar_month_key === key);
+        if (viewModeSelect.value !== "compare") throw new Error("Switch to Compare cities view.");
+        if (!lunarMonth || !key) throw new Error("Select a lunar month.");
+        if (!Array.isArray(compareCities) || compareCities.length === 0)
+          throw new Error("Add at least one city.");
+
+        const year = Number(lunarMonth.year ?? selectedYear);
+        const dates = lunarMonth.candidate_dates || [];
+        if (!dates.length) throw new Error("No candidate dates for this lunar month.");
+
+        return {
+          year,
+          lunarMonth_id: lunarMonth.lunar_month_id,
+          lunar_month_name: lunarMonth.lunar_month_name ?? "",
+          hijri_year: lunarMonth.hijri_year ?? null,
+          dates,
+          cities: compareCities.map((c) => ({
+            id: c.id,
+            label: c.label,
+            lat: Number(c.lat),
+            lon: Number(c.lon),
+          })),
+        };
+      }
+
+      function makeCompareNotebookIpynb(state) {
+        const { year, lunarMonth_id, lunar_month_name, hijri_year, dates, cities } = state;
+        const thresholds = {
+          odeh: [5.65, 2.0, -0.96],
+          yallop: [0.216, -0.014, -0.16, -0.232, -0.293],
+        };
+
+        const citiesJson = JSON.stringify(cities, null, 2);
+        const datesJson = JSON.stringify(dates, null, 2);
+        const thresholdsJson = JSON.stringify(thresholds, null, 2);
+
+        const code = `
+import math
+from datetime import datetime, timedelta, timezone
+
+try:
+    import plotly.graph_objects as go
+except ImportError:
+    raise SystemExit("Missing plotly. Run: pip install plotly")
+
+try:
+    from skyfield.api import load, wgs84
+    from skyfield import almanac
+except ImportError:
+    raise SystemExit("Missing skyfield. Run: pip install skyfield")
+
+MOON_RADIUS_KM = 1737.4
+
+def odeh_zone(v: float) -> str:
+    if v >= 5.65:
+        return "A: naked eye"
+    if v >= 2.0:
+        return "B: optical aid; maybe naked eye"
+    if v >= -0.96:
+        return "C: optical aid only"
+    return "D: not visible"
+
+def yallop_zone(q: float) -> str:
+    if q > 0.216:
+        return "A: easily visible"
+    if q > -0.014:
+        return "B: visible under perfect conditions"
+    if q > -0.160:
+        return "C: may need optical aid"
+    if q > -0.232:
+        return "D: optical aid needed"
+    if q > -0.293:
+        return "E: not visible with telescope"
+    return "F: not visible"
+
+def mean_solar_timezone(longitude_deg: float) -> timezone:
+    # Local mean solar time: UTC + lambda/15 hours (no DST, no IANA)
+    return timezone(timedelta(hours=longitude_deg / 15.0))
+
+def mean_solar_time_reference_label(longitude_deg: float) -> str:
+    h = longitude_deg / 15.0
+    return f"UTC{h:+.6g}h"
+
+def to_utc(dt_local: datetime) -> datetime:
+    return dt_local.astimezone(timezone.utc)
+
+ts = load.timescale()
+eph = load("de421.bsp")
+earth = eph["earth"]
+sun = eph["sun"]
+moon = eph["moon"]
+
+def compute_crescent_metrics(city_name: str, lat: float, lon: float, local_date: str):
+    tz = mean_solar_timezone(lon)
+    time_ref = mean_solar_time_reference_label(lon)
+
+    location = wgs84.latlon(latitude_degrees=lat, longitude_degrees=lon)
+    observer = earth + location
+
+    date_obj = datetime.strptime(local_date, "%Y-%m-%d").date()
+    local_start = datetime(date_obj.year, date_obj.month, date_obj.day, 0, 0, 0, tzinfo=tz)
+    local_end = local_start + timedelta(days=1)
+
+    t0 = ts.from_datetime(to_utc(local_start))
+    t1 = ts.from_datetime(to_utc(local_end))
+
+    # Sunset
+    sunset_utc = None
+    if hasattr(almanac, "find_settings"):
+        try:
+            t_sun_set, sun_ok = almanac.find_settings(observer, sun, t0, t1)
+            for ti, ok in zip(t_sun_set, sun_ok):
+                if ok:
+                    sunset_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                    break
+        except Exception:
+            sunset_utc = None
+
+    if sunset_utc is None:
+        f_sun = almanac.sunrise_sunset(eph, location)
+        t_sun, y_sun = almanac.find_discrete(t0, t1, f_sun)
+        for ti, yi in zip(t_sun, y_sun):
+            if yi == 0:
+                sunset_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                break
+
+    if sunset_utc is None:
+        return {
+            "odeh_v": None,
+            "odeh_zone": None,
+            "yallop_q": None,
+            "yallop_zone": None,
+            "status": "No sunset found",
+            "timezone": time_ref,
+        }
+
+    # Moonset: search from end of day through +12h (matches generator)
+    search_end = ts.from_datetime(to_utc(local_end + timedelta(hours=12)))
+
+    moonset_utc = None
+    if hasattr(almanac, "find_settings"):
+        try:
+            t_moon_set, moon_ok = almanac.find_settings(
+                observer, moon, t0, search_end, horizon_degrees=-34.0 / 60.0
+            )
+            for ti, ok in zip(t_moon_set, moon_ok):
+                if not ok:
+                    continue
+                event_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                if event_utc > sunset_utc:
+                    moonset_utc = event_utc
+                    break
+        except Exception:
+            moonset_utc = None
+
+    if moonset_utc is None:
+        f_moon = almanac.risings_and_settings(eph, moon, location)
+        t_moon, y_moon = almanac.find_discrete(t0, search_end, f_moon)
+        for ti, yi in zip(t_moon, y_moon):
+            event_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+            if yi == 0 and event_utc > sunset_utc:
+                moonset_utc = event_utc
+                break
+
+    if moonset_utc is None:
+        return {
+            "odeh_v": None,
+            "odeh_zone": None,
+            "yallop_q": None,
+            "yallop_zone": None,
+            "status": "Moon does not set after sunset",
+            "timezone": time_ref,
+        }
+
+    lag_minutes = (moonset_utc - sunset_utc).total_seconds() / 60.0
+    if lag_minutes <= 0:
+        return {
+            "odeh_v": None,
+            "odeh_zone": None,
+            "yallop_q": None,
+            "yallop_zone": None,
+            "status": "Moon sets before/at sunset",
+            "timezone": time_ref,
+        }
+
+    best_time_utc = sunset_utc + timedelta(minutes=(4.0 / 9.0) * lag_minutes)
+    t_best = ts.from_datetime(best_time_utc)
+
+    obs = observer.at(t_best)
+    sun_app = obs.observe(sun).apparent()
+    moon_app = obs.observe(moon).apparent()
+
+    sun_alt, _, _ = sun_app.altaz()
+    moon_alt, _, moon_distance = moon_app.altaz()
+
+    arcv_deg = moon_alt.degrees - sun_alt.degrees
+    arcl_deg = sun_app.separation_from(moon_app).degrees
+
+    moon_sd_rad = math.asin(MOON_RADIUS_KM / moon_distance.km)
+    moon_sd_arcmin = math.degrees(moon_sd_rad) * 60.0
+    crescent_width_arcmin = moon_sd_arcmin * (1.0 - math.cos(math.radians(arcl_deg)))
+
+    odeh_v = arcv_deg - (
+        -0.1018 * (crescent_width_arcmin**3)
+        + 0.7319 * (crescent_width_arcmin**2)
+        - 6.3226 * crescent_width_arcmin
+        + 7.1651
+    )
+
+    yallop_q = (
+        arcv_deg
+        - (
+            11.8371
+            - 6.3226 * crescent_width_arcmin
+            + 0.7319 * (crescent_width_arcmin**2)
+            - 0.1018 * (crescent_width_arcmin**3)
+        )
+    ) / 10.0
+
+    return {
+        "odeh_v": odeh_v,
+        "odeh_zone": odeh_zone(odeh_v),
+        "yallop_q": yallop_q,
+        "yallop_zone": yallop_zone(yallop_q),
+        "status": "OK",
+        "timezone": time_ref,
+    }
+
+year = ${JSON.stringify(year)}
+lunar_month_id = ${JSON.stringify(lunarMonth_id)}
+lunar_month_name = ${JSON.stringify(lunar_month_name || "")}
+hijri_year = ${JSON.stringify(hijri_year)}
+dates = ${datesJson}
+cities = ${citiesJson}
+thresholds = ${thresholdsJson}
+
+def threshold_shapes(values, yaxis):
+    shapes = []
+    for y in values:
+        shapes.append(dict(type="line", xref="paper", x0=0, x1=1, yref=yaxis, y0=y, y1=y,
+                           line=dict(color="rgba(90,90,100,0.75)", width=1, dash="dash")))
+    return shapes
+
+results = {}
+for city in cities:
+    series = []
+    for d in dates:
+        m = compute_crescent_metrics(city["label"], city["lat"], city["lon"], d)
+        series.append({
+            "date": d,
+            "odeh_v": m.get("odeh_v"),
+            "odeh_zone": m.get("odeh_zone"),
+            "yallop_q": m.get("yallop_q"),
+            "yallop_zone": m.get("yallop_zone"),
+            "status": m.get("status"),
+        })
+    results[city["id"]] = series
+
+def make_trace(city, dates, ykey, zoneKey, valueLabel):
+    series = results.get(city["id"], [])
+    byDate = {r["date"]: r for r in series if r and r.get("date")}
+    y = []
+    text = []
+    for d in dates:
+        r = byDate.get(d)
+        if not r or r.get(ykey) is None:
+            y.append(None)
+            text.append("")
+            continue
+        y.append(float(r[ykey]))
+        status = r.get("status") or ""
+        zone = r.get(zoneKey) or ""
+        text.append(f"{status} · {zone}")
+    return go.Scatter(
+        type="scatter",
+        mode="lines+markers",
+        name=city["label"],
+        x=dates,
+        y=y,
+        text=text,
+        hovertemplate=f"<b>{city['label']}</b><br>%{{x}}<br>{valueLabel}=%{{y}}<br>%{{text}}<extra></extra>",
+        connectgaps=False,
+    )
+
+figO = go.Figure()
+for city in cities:
+    figO.add_trace(make_trace(city, dates, "odeh_v", "odeh_zone", "v"))
+figO.update_layout(
+    title={"text": "Odeh v — dashed: A/B (5.65), B/C (2), C/D (-0.96)"},
+    xaxis={"title": "Candidate date"},
+    yaxis={"title": "Odeh v"},
+    shapes=threshold_shapes(thresholds["odeh"], "y"),
+    legend={"orientation": "h", "y": -0.25},
+    margin={"t": 60, "b": 90, "l": 60, "r": 20},
+)
+figO.show()
+
+figY = go.Figure()
+for city in cities:
+    figY.add_trace(make_trace(city, dates, "yallop_q", "yallop_zone", "q"))
+figY.update_layout(
+    title={"text": "Yallop q — dashed: A/B (0.216), B/C (-0.014), C/D (-0.16), D/E (-0.232), E/F (-0.293)"},
+    xaxis={"title": "Candidate date"},
+    yaxis={"title": "Yallop q"},
+    shapes=threshold_shapes(thresholds["yallop"], "y"),
+    legend={"orientation": "h", "y": -0.25},
+    margin={"t": 60, "b": 90, "l": 60, "r": 20},
+)
+figY.show()
+`;
+
+        return {
+          cells: [
+            {
+              cell_type: "code",
+              execution_count: null,
+              metadata: {},
+              outputs: [],
+              source: code,
+            },
+          ],
+          metadata: {
+            kernelspec: { display_name: "Python 3", language: "python", name: "python3" },
+            language_info: { name: "python" },
+          },
+          nbformat: 4,
+          nbformat_minor: 5,
+        };
+      }
+
+      function makeComparePdfPy(state) {
+        const { year, lunarMonth_id, lunar_month_name, hijri_year, dates, cities } = state;
+        const thresholds = {
+          odeh: [5.65, 2.0, -0.96],
+          yallop: [0.216, -0.014, -0.16, -0.232, -0.293],
+        };
+
+        const citiesJson = JSON.stringify(cities, null, 2);
+        const datesJson = JSON.stringify(dates, null, 2);
+        const thresholdsJson = JSON.stringify(thresholds, null, 2);
+
+        const py = `
+import math
+from datetime import datetime, timedelta, timezone
+
+try:
+    import matplotlib.pyplot as plt
+except ImportError:
+    raise SystemExit("Missing matplotlib. Run: pip install matplotlib")
+
+try:
+    from skyfield.api import load, wgs84
+    from skyfield import almanac
+except ImportError:
+    raise SystemExit("Missing skyfield. Run: pip install skyfield")
+
+MOON_RADIUS_KM = 1737.4
+
+def odeh_zone(v: float) -> str:
+    if v >= 5.65:
+        return "A: naked eye"
+    if v >= 2.0:
+        return "B: optical aid; maybe naked eye"
+    if v >= -0.96:
+        return "C: optical aid only"
+    return "D: not visible"
+
+def yallop_zone(q: float) -> str:
+    if q > 0.216:
+        return "A: easily visible"
+    if q > -0.014:
+        return "B: visible under perfect conditions"
+    if q > -0.160:
+        return "C: may need optical aid"
+    if q > -0.232:
+        return "D: optical aid needed"
+    if q > -0.293:
+        return "E: not visible with telescope"
+    return "F: not visible"
+
+def mean_solar_timezone(longitude_deg: float) -> timezone:
+    return timezone(timedelta(hours=longitude_deg / 15.0))
+
+def mean_solar_time_reference_label(longitude_deg: float) -> str:
+    h = longitude_deg / 15.0
+    return f"UTC{h:+.6g}h"
+
+def to_utc(dt_local: datetime) -> datetime:
+    return dt_local.astimezone(timezone.utc)
+
+ts = load.timescale()
+eph = load("de421.bsp")
+earth = eph["earth"]
+sun = eph["sun"]
+moon = eph["moon"]
+
+def compute_crescent_metrics(city_name: str, lat: float, lon: float, local_date: str):
+    tz = mean_solar_timezone(lon)
+    time_ref = mean_solar_time_reference_label(lon)
+
+    location = wgs84.latlon(latitude_degrees=lat, longitude_degrees=lon)
+    observer = earth + location
+
+    date_obj = datetime.strptime(local_date, "%Y-%m-%d").date()
+    local_start = datetime(date_obj.year, date_obj.month, date_obj.day, 0, 0, 0, tzinfo=tz)
+    local_end = local_start + timedelta(days=1)
+
+    t0 = ts.from_datetime(to_utc(local_start))
+    t1 = ts.from_datetime(to_utc(local_end))
+
+    sunset_utc = None
+    if hasattr(almanac, "find_settings"):
+        try:
+            t_sun_set, sun_ok = almanac.find_settings(observer, sun, t0, t1)
+            for ti, ok in zip(t_sun_set, sun_ok):
+                if ok:
+                    sunset_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                    break
+        except Exception:
+            sunset_utc = None
+
+    if sunset_utc is None:
+        f_sun = almanac.sunrise_sunset(eph, location)
+        t_sun, y_sun = almanac.find_discrete(t0, t1, f_sun)
+        for ti, yi in zip(t_sun, y_sun):
+            if yi == 0:
+                sunset_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                break
+
+    if sunset_utc is None:
+        return {"odeh_v": None, "odeh_zone": None, "yallop_q": None, "yallop_zone": None, "status": "No sunset found"}
+
+    search_end = ts.from_datetime(to_utc(local_end + timedelta(hours=12)))
+
+    moonset_utc = None
+    if hasattr(almanac, "find_settings"):
+        try:
+            t_moon_set, moon_ok = almanac.find_settings(
+                observer, moon, t0, search_end, horizon_degrees=-34.0 / 60.0
+            )
+            for ti, ok in zip(t_moon_set, moon_ok):
+                if not ok:
+                    continue
+                event_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+                if event_utc > sunset_utc:
+                    moonset_utc = event_utc
+                    break
+        except Exception:
+            moonset_utc = None
+
+    if moonset_utc is None:
+        f_moon = almanac.risings_and_settings(eph, moon, location)
+        t_moon, y_moon = almanac.find_discrete(t0, search_end, f_moon)
+        for ti, yi in zip(t_moon, y_moon):
+            event_utc = ti.utc_datetime().replace(tzinfo=timezone.utc)
+            if yi == 0 and event_utc > sunset_utc:
+                moonset_utc = event_utc
+                break
+
+    if moonset_utc is None:
+        return {"odeh_v": None, "odeh_zone": None, "yallop_q": None, "yallop_zone": None, "status": "Moon does not set after sunset"}
+
+    lag_minutes = (moonset_utc - sunset_utc).total_seconds() / 60.0
+    if lag_minutes <= 0:
+        return {"odeh_v": None, "odeh_zone": None, "yallop_q": None, "yallop_zone": None, "status": "Moon sets before/at sunset"}
+
+    best_time_utc = sunset_utc + timedelta(minutes=(4.0 / 9.0) * lag_minutes)
+    t_best = ts.from_datetime(best_time_utc)
+
+    obs = observer.at(t_best)
+    sun_app = obs.observe(sun).apparent()
+    moon_app = obs.observe(moon).apparent()
+
+    sun_alt, _, _ = sun_app.altaz()
+    moon_alt, _, moon_distance = moon_app.altaz()
+
+    arcv_deg = moon_alt.degrees - sun_alt.degrees
+    arcl_deg = sun_app.separation_from(moon_app).degrees
+
+    moon_sd_rad = math.asin(MOON_RADIUS_KM / moon_distance.km)
+    moon_sd_arcmin = math.degrees(moon_sd_rad) * 60.0
+    crescent_width_arcmin = moon_sd_arcmin * (1.0 - math.cos(math.radians(arcl_deg)))
+
+    odeh_v = arcv_deg - (
+        -0.1018 * (crescent_width_arcmin**3)
+        + 0.7319 * (crescent_width_arcmin**2)
+        - 6.3226 * crescent_width_arcmin
+        + 7.1651
+    )
+
+    yallop_q = (
+        arcv_deg
+        - (
+            11.8371
+            - 6.3226 * crescent_width_arcmin
+            + 0.7319 * (crescent_width_arcmin**2)
+            - 0.1018 * (crescent_width_arcmin**3)
+        )
+    ) / 10.0
+
+    return {
+        "odeh_v": odeh_v,
+        "odeh_zone": odeh_zone(odeh_v),
+        "yallop_q": yallop_q,
+        "yallop_zone": yallop_zone(yallop_q),
+        "status": "OK",
+    }
+
+year = ${JSON.stringify(year)}
+lunar_month_id = ${JSON.stringify(lunarMonth_id)}
+lunar_month_name = ${JSON.stringify(lunar_month_name || "")}
+hijri_year = ${JSON.stringify(hijri_year)}
+dates = ${datesJson}
+cities = ${citiesJson}
+thresholds = ${thresholdsJson}
+
+results = {}
+for city in cities:
+    series = []
+    for d in dates:
+        m = compute_crescent_metrics(city["label"], city["lat"], city["lon"], d)
+        series.append({
+            "date": d,
+            "odeh_v": m.get("odeh_v"),
+            "odeh_zone": m.get("odeh_zone"),
+            "yallop_q": m.get("yallop_q"),
+            "yallop_zone": m.get("yallop_zone"),
+            "status": m.get("status"),
+        })
+    results[city["id"]] = series
+
+def plot_measure(ykey, thresholds_list, title, ylabel, outpath):
+    fig, ax = plt.subplots(figsize=(11, 6))
+    for city in cities:
+        series = results.get(city["id"], [])
+        byDate = {r["date"]: r for r in series if r and r.get("date")}
+        yvals = []
+        for d in dates:
+            r = byDate.get(d)
+            if not r or r.get(ykey) is None:
+                yvals.append(math.nan)
+            else:
+                yvals.append(float(r[ykey]))
+        ax.plot(dates, yvals, marker="o", linewidth=2, label=city["label"])
+    for thr in thresholds_list:
+        ax.axhline(thr, linestyle="--", color="gray", linewidth=1)
+    ax.set_title(title)
+    ax.set_xlabel("Candidate date")
+    ax.set_ylabel(ylabel)
+    ax.tick_params(axis="x", rotation=28)
+    ax.legend(fontsize=9)
+    plt.tight_layout()
+    fig.savefig(outpath)
+    print("Saved", outpath)
+
+plot_measure(
+    ykey="odeh_v",
+    thresholds_list=thresholds["odeh"],
+    title=f"Odeh v — {lunar_month_id} {hijri_year or ''} AH",
+    ylabel="Odeh v",
+    outpath=f"compareOdeh_{year}_{lunar_month_id}.pdf",
+)
+
+plot_measure(
+    ykey="yallop_q",
+    thresholds_list=thresholds["yallop"],
+    title=f"Yallop q — {lunar_month_id} {hijri_year or ''} AH",
+    ylabel="Yallop q",
+    outpath=f"compareYallop_{year}_{lunar_month_id}.pdf",
+)
+`;
+
+        return py;
+      }
+
+      async function renderCompareView() {
+        syncViewChrome();
+        const key = lunarMonthSelect.value;
+        const lunarMonth = lunarMonths.find((lm) => lm.lunar_month_key === key);
+        mapsContainer.innerHTML = "";
+        if (!lunarMonth || !key) {
+          mapsContainer.innerHTML = "<p>Select a lunar month.</p>";
+          return;
+        }
+        if (compareCities.length === 0) {
+          mapsContainer.innerHTML =
+            "<p>Add cities from the search above, then click <b>Load charts</b>.</p>";
+          return;
+        }
+
+        mapsContainer.innerHTML = "<p>Loading metrics from local server…</p>";
+        const dates = lunarMonth.candidate_dates;
+        const citiesPayload = compareCities.map((c) => ({
+          id: c.id,
+          label: c.label,
+          lat: c.lat,
+          lon: c.lon,
+        }));
+
+        try {
+          const res = await fetch(CITY_METRICS_API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cities: citiesPayload, dates }),
+          });
+          if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+          const data = await res.json();
+          const results = data.results || {};
+          mapsContainer.innerHTML = `
+            <section class="compare-chart-block">
+              <div id="compareOdehChart" class="chart"></div>
+            </section>
+            <section class="compare-chart-block">
+              <div id="compareYallopChart" class="chart"></div>
+            </section>
+          `;
+          plotCompareLineCharts(results, dates, compareCities);
+          lastCompareState = {
+            year: lunarMonth.year ?? selectedYear,
+            lunarMonth_id: lunarMonth.lunar_month_id,
+            lunar_month_name: lunarMonth.lunar_month_name ?? "",
+            hijri_year: lunarMonth.hijri_year ?? null,
+            dates,
+            cities: compareCities,
+            results,
+          };
+          updateExportButtonsEnabled();
+        } catch (e) {
+          console.error(e);
+          updateExportButtonsEnabled();
+          mapsContainer.innerHTML = `<div class="compare-error">
+            <p><strong>Could not load city metrics.</strong> ${e.message}</p>
+            <p>From the project folder run:</p>
+            <pre>python city_compare_server.py</pre>
+            <p>Then set <code>CITY_METRICS_API</code> in <code>index.html</code> if you use a non-default host/port.</p>
+          </div>`;
+        }
+      }
+
+      async function renderCurrentView() {
+        syncViewChrome();
+        if (viewModeSelect.value === "compare") {
+          await renderCompareView();
+          return;
+        }
+        await renderLunarMonth();
+      }
+
+      function appendLineString(xArr, yArr, coords) {
+        if (!coords || !coords.length) return;
+        for (const pt of coords) {
+          xArr.push(pt[0]);
+          yArr.push(pt[1]);
+        }
+        xArr.push(null);
+        yArr.push(null);
+      }
+
+      function geometryToLineXY(geometry, xArr, yArr) {
+        if (!geometry) return;
+        const g = geometry;
+        if (g.type === "LineString") {
+          appendLineString(xArr, yArr, g.coordinates);
+        } else if (g.type === "MultiLineString") {
+          for (const line of g.coordinates) appendLineString(xArr, yArr, line);
+        } else if (g.type === "Polygon") {
+          appendLineString(xArr, yArr, g.coordinates[0]);
+        } else if (g.type === "MultiPolygon") {
+          for (const poly of g.coordinates) appendLineString(xArr, yArr, poly[0]);
+        } else if (g.type === "GeometryCollection") {
+          for (const sub of g.geometries || []) geometryToLineXY(sub, xArr, yArr);
+        }
+      }
+
+      function geoJsonToLineTrace(geojson, color, width, name) {
+        const x = [];
+        const y = [];
+        for (const f of geojson.features || []) {
+          geometryToLineXY(f.geometry, x, y);
+        }
+        return {
+          type: "scatter",
+          mode: "lines",
+          x,
+          y,
+          line: { color, width, shape: "linear" },
+          hoverinfo: "skip",
+          showlegend: false,
+          name,
+        };
+      }
+
+      /** Keys must match strings from generate_moon_maps.py (odeh_zone / yallop_zone). */
+      const ODEH_ZONES = [
+        { key: "A: naked eye", color: "#1a9850", label: "A · naked eye" },
+        { key: "B: optical aid; maybe naked eye", color: "#66bd63", label: "B · optical aid / maybe eye" },
+        { key: "C: optical aid only", color: "#fdae61", label: "C · optical aid only" },
+        { key: "D: not visible", color: "#d73027", label: "D · not visible" },
+        { key: "No result", color: "#9e9e9e", label: "No result" },
+        { key: "Error", color: "#263238", label: "Error" },
+        /** Filled in UI when month CSV has no row for a grid (lat,lon): avoids “empty” tiles */
+        { key: "__missing_grid__", color: "#c5c5ce", label: "· no sample (gap)" },
+      ];
+      const YALLOP_ZONES = [
+        { key: "A: easily visible", color: "#1a9850", label: "A · easily visible" },
+        { key: "B: visible under perfect conditions", color: "#66bd63", label: "B · perfect conditions" },
+        { key: "C: may need optical aid", color: "#fee08b", label: "C · may need optical aid" },
+        { key: "D: optical aid needed", color: "#fdae61", label: "D · optical aid needed" },
+        { key: "E: not visible with telescope", color: "#f46d43", label: "E · not with telescope" },
+        { key: "F: not visible", color: "#d73027", label: "F · not visible" },
+        { key: "No result", color: "#9e9e9e", label: "No result" },
+        { key: "Error", color: "#263238", label: "Error" },
+        { key: "__missing_grid__", color: "#c5c5ce", label: "· no sample (gap)" },
+      ];
+
+      function discreteColorscale(colors) {
+        const n = colors.length;
+        if (n === 0) return [
+            [0, "#bdbdbd"],
+            [1, "#bdbdbd"],
+          ];
+        if (n === 1) return [
+            [0, colors[0]],
+            [1, colors[0]],
+          ];
+        const stops = [];
+        for (let i = 0; i < n; i++) {
+          const lo = Math.max(0, (i - 0.5) / (n - 1));
+          const hi = Math.min(1, (i + 0.5) / (n - 1));
+          stops.push([lo, colors[i]], [hi, colors[i]]);
+        }
+        return stops;
+      }
+
+      function zoneListFor(valueField) {
+        return valueField === "odeh_v" ? ODEH_ZONES : YALLOP_ZONES;
+      }
+
+      function makeZoneGrid(rows, zoneField, zoneList) {
+        const zoneToIndex = new Map(zoneList.map((z, i) => [z.key, i]));
+        const fallback = zoneList.findIndex((z) => z.key === "No result");
+        const fb = fallback >= 0 ? fallback : 0;
+
+        const lats = uniqueNumericSorted(rows.map((r) => Number(r.lat)));
+        const lons = uniqueNumericSorted(rows.map((r) => Number(r.lon)));
+        const latIndex = new Map(lats.map((v, i) => [v, i]));
+        const lonIndex = new Map(lons.map((v, i) => [v, i]));
+        const z = Array.from({ length: lats.length }, () => Array(lons.length).fill(null));
+        const text = Array.from({ length: lats.length }, () => Array(lons.length).fill(""));
+
+        rows.forEach((r) => {
+          const lat = Number(r.lat);
+          const lon = Number(r.lon);
+          const zon = r[zoneField];
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || zon == null || zon === "") return;
+          const idx = zoneToIndex.has(zon) ? zoneToIndex.get(zon) : fb;
+          const li = latIndex.get(lat);
+          const ji = lonIndex.get(lon);
+          z[li][ji] = idx;
+          const extra =
+            zoneField === "odeh_zone"
+              ? `<br>Odeh v: ${r.odeh_v}<br>Yallop q: ${r.yallop_q}`
+              : `<br>Yallop q: ${r.yallop_q}<br>Odeh v: ${r.odeh_v}`;
+          const st = r.status != null ? `<br><b>Status:</b> ${r.status}` : "";
+          text[li][ji] = `${String(zon)}${extra}${st}<br>lon: ${lon}, lat: ${lat}`;
+        });
+
+        const missingIdx = zoneToIndex.get("__missing_grid__") ?? fb;
+        for (let i = 0; i < lats.length; i++) {
+          for (let j = 0; j < lons.length; j++) {
+            if (z[i][j] !== null) continue;
+            z[i][j] = missingIdx;
+            text[i][j] =
+              `<b>Empty grid cell</b><br>No data row for lon=${lons[j]}, lat=${lats[i]} in this month’s CSV for this date.<br>Plotly draws null heatmap cells as transparent; this fill shows the gap in the CSV grid.`;
+          }
+        }
+
+        return { lats, lons, z, text, zmax: zoneList.length - 1 };
+      }
+
+      /** Continuous v or q for Turbo-style maps (same numbers as CSV; class may be constant globally). */
+      function makeNumericGrid(rows, valueField, zoneField) {
+        const lats = uniqueNumericSorted(rows.map((r) => Number(r.lat)));
+        const lons = uniqueNumericSorted(rows.map((r) => Number(r.lon)));
+        const latIndex = new Map(lats.map((v, i) => [v, i]));
+        const lonIndex = new Map(lons.map((v, i) => [v, i]));
+        const z = Array.from({ length: lats.length }, () => Array(lons.length).fill(null));
+        const text = Array.from({ length: lats.length }, () => Array(lons.length).fill(""));
+
+        rows.forEach((r) => {
+          const lat = Number(r.lat);
+          const lon = Number(r.lon);
+          const val = r[valueField];
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+          const li = latIndex.get(lat);
+          const ji = lonIndex.get(lon);
+          if (Number.isFinite(val)) z[li][ji] = val;
+          const zon = r[zoneField];
+          const other =
+            valueField === "odeh_v"
+              ? `<br>Yallop q: ${r.yallop_q} (${r.yallop_zone})`
+              : `<br>Odeh v: ${r.odeh_v} (${r.odeh_zone})`;
+          const st = r.status != null ? `<br><b>Status:</b> ${r.status}` : "";
+          text[li][ji] = `${valueField} = ${val}<br>Class: ${zon}${other}${st}<br>lon: ${lon}, lat: ${lat}`;
+        });
+
+        const flat = z.flat().filter((v) => Number.isFinite(v));
+        const minV = flat.length ? Math.min(...flat) : 0;
+        const maxV = flat.length ? Math.max(...flat) : 1;
+        return { lats, lons, z, text, minV, maxV };
+      }
+
+      /** Thin horizontal legend under the chart (square swatches only). */
+      function regionSwatchLegendTraces(zoneList) {
+        return zoneList.map((z) => ({
+          type: "scatter",
+          mode: "markers",
+          x: [0],
+          y: [0],
+          visible: "legendonly",
+          marker: { color: z.color, size: 8, symbol: "square", line: { width: 0 } },
+          name: z.label,
+          showlegend: true,
+          hoverinfo: "skip",
+          legendgroup: "visibility-classes",
+        }));
+      }
+
+      /** Natural Earth 110m — boundaries only (no raster “photo” map). Files live in assets/. */
+      async function loadWorldOutlineTraces() {
+        const base = "./assets";
+        try {
+          const [borderData, coastData] = await Promise.all([
+            fetch(`${base}/ne_110m_admin_0_boundary_lines_land.geojson`).then((r) => {
+              if (!r.ok) throw new Error(`borders ${r.status}`);
+              return r.json();
+            }),
+            fetch(`${base}/ne_110m_coastline.geojson`).then((r) => {
+              if (!r.ok) throw new Error(`coast ${r.status}`);
+              return r.json();
+            }),
+          ]);
+          return [
+            geoJsonToLineTrace(
+              borderData,
+              "rgba(55, 55, 65, 0.88)",
+              0.85,
+              "Country boundaries",
+            ),
+            geoJsonToLineTrace(coastData, "rgba(25, 28, 35, 0.94)", 1.1, "Coastlines"),
+          ];
+        } catch (e) {
+          console.warn("Could not load outline GeoJSON (serve via http or check assets/):", e);
+          return [];
+        }
+      }
+
+      /** Cell edge bounds so shared edges between neighbors are identical — fixes corner gaps when zooming. */
+      function cellLatSouth(i, lats) {
+        if (i <= 0) return lats[0] - (lats[1] - lats[0]) / 2;
+        return (lats[i - 1] + lats[i]) / 2;
+      }
+      function cellLatNorth(i, lats) {
+        if (i >= lats.length - 1) return lats[i] + (lats[i] - lats[i - 1]) / 2;
+        return (lats[i] + lats[i + 1]) / 2;
+      }
+      function cellLonWest(j, lons) {
+        if (j <= 0) return lons[0] - (lons[1] - lons[0]) / 2;
+        return (lons[j - 1] + lons[j]) / 2;
+      }
+      function cellLonEast(j, lons) {
+        if (j >= lons.length - 1) return lons[j] + (lons[j] - lons[j - 1]) / 2;
+        return (lons[j] + lons[j + 1]) / 2;
+      }
+
+      function buildBoundaryLines(rows, zoneField) {
+        const lats = uniqueNumericSorted(rows.map((r) => Number(r.lat)));
+        const lons = uniqueNumericSorted(rows.map((r) => Number(r.lon)));
+        const latIndex = new Map(lats.map((v, i) => [v, i]));
+        const lonIndex = new Map(lons.map((v, i) => [v, i]));
+        const zoneGrid = Array.from({ length: lats.length }, () => Array(lons.length).fill(null));
+
+        rows.forEach((r) => {
+          const lat = Number(r.lat);
+          const lon = Number(r.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+          zoneGrid[latIndex.get(lat)][lonIndex.get(lon)] = r[zoneField];
+        });
+
+        const lineX = [];
+        const lineY = [];
+
+        for (let i = 0; i < lats.length; i++) {
+          for (let j = 0; j < lons.length; j++) {
+            const current = zoneGrid[i][j];
+            if (!current) continue;
+
+            const y0 = cellLatSouth(i, lats);
+            const y1 = cellLatNorth(i, lats);
+
+            if (j + 1 < lons.length) {
+              const right = zoneGrid[i][j + 1];
+              if (right && right !== current) {
+                const midLon = (lons[j] + lons[j + 1]) / 2;
+                lineX.push(midLon, midLon, null);
+                lineY.push(y0, y1, null);
+              }
+            }
+
+            const x0 = cellLonWest(j, lons);
+            const x1 = cellLonEast(j, lons);
+
+            if (i + 1 < lats.length) {
+              const up = zoneGrid[i + 1][j];
+              if (up && up !== current) {
+                const midLat = (lats[i] + lats[i + 1]) / 2;
+                lineX.push(x0, x1, null);
+                lineY.push(midLat, midLat, null);
+              }
+            }
+          }
+        }
+
+        return { lineX, lineY };
+      }
+
+      function renderChart(targetId, rows, valueField, title) {
+        const schemeLabel = valueField === "odeh_v" ? "Odeh" : "Yallop";
+        const zoneField = valueField === "odeh_v" ? "odeh_zone" : "yallop_zone";
+        const zoneList = zoneListFor(valueField);
+        const colors = zoneList.map((z) => z.color);
+        const colorMode = colorModeSelect.value || "class";
+
+        let heatTrace;
+        let boundaryTrace;
+        let extraTraces = [];
+        let layoutBase;
+
+        if (colorMode === "numeric") {
+          const grid = makeNumericGrid(rows, valueField, zoneField);
+          const boundaries = buildBoundaryLines(rows, zoneField);
+          heatTrace = {
+            type: "heatmap",
+            x: grid.lons,
+            y: grid.lats,
+            z: grid.z,
+            text: grid.text,
+            zsmooth: false,
+            xgap: 0,
+            ygap: 0,
+            colorscale: "Turbo",
+            zmin: grid.minV,
+            zmax: grid.maxV,
+            showscale: true,
+            colorbar: { title: valueField === "odeh_v" ? "Odeh v" : "Yallop q", titleside: "right" },
+            opacity: 0.85,
+            hovertemplate: "%{text}<extra></extra>",
+            name: `${schemeLabel} numeric`,
+            showlegend: false,
+          };
+          boundaryTrace = {
+            type: "scatter",
+            mode: "lines",
+            x: boundaries.lineX,
+            y: boundaries.lineY,
+            line: { width: 1.2, color: "rgba(20,20,24,0.55)" },
+            hoverinfo: "skip",
+            showlegend: false,
+            name: "Class edge",
+          };
+          layoutBase = {
+            title: {
+              text: `${title} — ${schemeLabel} numeric (${valueField === "odeh_v" ? "v" : "q"})`,
+              font: { size: 15 },
+            },
+            margin: { l: 52, r: 72, t: 44, b: 72 },
+            legend: { visible: false },
+          };
+        } else {
+          const grid = makeZoneGrid(rows, zoneField, zoneList);
+          const boundaries = buildBoundaryLines(rows, zoneField);
+          heatTrace = {
+            type: "heatmap",
+            x: grid.lons,
+            y: grid.lats,
+            z: grid.z,
+            text: grid.text,
+            zsmooth: false,
+            xgap: 0,
+            ygap: 0,
+            colorscale: discreteColorscale(colors),
+            zmin: 0,
+            zmax: grid.zmax,
+            showscale: false,
+            opacity: 0.72,
+            hovertemplate: "%{text}<extra></extra>",
+            name: `${schemeLabel} class`,
+            showlegend: false,
+          };
+          boundaryTrace = {
+            type: "scatter",
+            mode: "lines",
+            x: boundaries.lineX,
+            y: boundaries.lineY,
+            line: { width: 1.4, color: "rgba(10,10,12,0.88)" },
+            hoverinfo: "skip",
+            showlegend: false,
+            name: "Class edge",
+          };
+          extraTraces = regionSwatchLegendTraces(zoneList);
+          layoutBase = {
+            title: { text: `${title} — ${schemeLabel} visibility class`, font: { size: 15 } },
+            margin: { l: 52, r: 12, t: 44, b: 108 },
+            legend: {
+              orientation: "h",
+              yanchor: "top",
+              y: -0.04,
+              x: 0.5,
+              xanchor: "center",
+              font: { size: 11, family: "Arial, sans-serif" },
+              itemwidth: 10,
+              traceorder: "normal",
+              tracegroupgap: 0,
+              itemsizing: "constant",
+              bgcolor: "rgba(252,252,253,0.92)",
+              bordercolor: "rgba(0,0,0,0.12)",
+              borderwidth: 1,
+              borderpad: 2,
+            },
+          };
+        }
+
+        const layout = {
+          ...layoutBase,
+          plot_bgcolor: "#f2f3f5",
+          xaxis: {
+            title: { text: "Longitude (°)" },
+            range: [-180, 180],
+            tickmode: "linear",
+            dtick: 30,
+            constrain: "domain",
+            showgrid: false,
+            zeroline: false,
+          },
+          yaxis: {
+            title: { text: "Latitude (°)" },
+            range: [-60, 60],
+            scaleanchor: "x",
+            scaleratio: 1,
+            constrain: "domain",
+            showgrid: false,
+            zeroline: false,
+          },
+        };
+
+        Plotly.newPlot(
+          targetId,
+          [...worldOutlineTraces, heatTrace, boundaryTrace, ...extraTraces],
+          layout,
+          {
+            responsive: true,
+            scrollZoom: true,
+            displaylogo: false,
+          },
+        );
+      }
+
+      function rowsForDate(dateStr) {
+        return allRecords.filter((r) => r.date === dateStr);
+      }
+
+      async function renderLunarMonth() {
+        const key = lunarMonthSelect.value;
+        const lunarMonth = lunarMonths.find((lm) => lm.lunar_month_key === key);
+        if (!lunarMonth || !key) {
+          mapsContainer.innerHTML = "";
+          return;
+        }
+
+        try {
+          if (!monthDataCache.has(key)) {
+            mapsContainer.innerHTML = "<p>Loading month data…</p>";
+            const r = await fetch(`${dataBasePath}${lunarMonth.data_file}`);
+            if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+            const text = await r.text();
+            monthDataCache.set(key, parseCsv(text));
+          }
+          allRecords = monthDataCache.get(key);
+        } catch (err) {
+          mapsContainer.innerHTML = `<p style="padding:12px;color:#b71c1c">Failed to load <code>${lunarMonth.data_file}</code>: ${err.message}</p>`;
+          console.error(err);
+          return;
+        }
+
+        mapsContainer.innerHTML = "";
+        const ah =
+          lunarMonth.hijri_year != null && lunarMonth.hijri_year !== ""
+            ? ` ${lunarMonth.hijri_year} AH`
+            : "";
+        const nameSuffix = lunarMonth.lunar_month_name
+          ? ` (${lunarMonth.lunar_month_name}${ah})`
+          : "";
+        lunarMonth.candidate_dates.forEach((d, idx) => {
+          const rows = rowsForDate(d);
+          const block = document.createElement("section");
+          block.className = "date-block";
+          block.innerHTML = `
+            <h3 class="date-title">${lunarMonth.lunar_month_id}${nameSuffix} — candidate date: ${d}</h3>
+            <div class="maps">
+              <div id="odehChart_${idx}" class="chart"></div>
+              <div id="yallopChart_${idx}" class="chart"></div>
+            </div>
+          `;
+          mapsContainer.appendChild(block);
+
+          renderChart(`odehChart_${idx}`, rows, "odeh_v", `Odeh - ${d}`);
+          renderChart(`yallopChart_${idx}`, rows, "yallop_q", `Yallop - ${d}`);
+        });
+      }
+
+      function refillLunarMonths() {
+        const y = Number(yearSelect.value);
+        const filtered = lunarMonths.filter((lm) => Number(lm.year) === y);
+        lunarMonthSelect.innerHTML = "";
+        filtered.forEach((lm) => {
+          const opt = document.createElement("option");
+          opt.value = lm.lunar_month_key;
+          const ah =
+            lm.hijri_year != null && lm.hijri_year !== "" ? ` ${lm.hijri_year} AH` : "";
+          const monthName = lm.lunar_month_name ? ` - ${lm.lunar_month_name}${ah}` : "";
+          opt.textContent = `${lm.lunar_month_id}${monthName} (start ~ ${lm.start_hint})`;
+          lunarMonthSelect.appendChild(opt);
+        });
+        if (!filtered.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "No lunar months in selection";
+          lunarMonthSelect.appendChild(opt);
+        }
+        void renderCurrentView();
+      }
+
+      async function init() {
+        const response = await fetch(indexPath);
+        const payload = await response.json();
+
+        lunarMonths = payload.lunar_months || [];
+        for (const lm of lunarMonths) {
+          if (lm.year == null && lm.lunar_month_key) {
+            const p = lm.lunar_month_key.indexOf("_");
+            if (p > 0) lm.year = Number(lm.lunar_month_key.slice(0, p));
+          }
+        }
+        let years = Array.isArray(payload.years) && payload.years.length
+          ? payload.years.map((x) => Number(x))
+          : [...new Set(lunarMonths.map((m) => m.year).filter((x) => x != null && !Number.isNaN(Number(x))))].map(Number).sort((a, b) => a - b);
+        if (!years.length) years = [new Date().getUTCFullYear()];
+        selectedYear = years[0];
+
+        yearSelect.innerHTML = "";
+        years.forEach((y) => {
+          const opt = document.createElement("option");
+          opt.value = String(y);
+          opt.textContent = String(y);
+          yearSelect.appendChild(opt);
+        });
+
+        yearSelect.value = String(selectedYear);
+
+        // Restore compare cities from cookies (if any).
+        compareCities = loadCompareCitiesFromCookie();
+        recomputeCityIdSeq();
+        renderCityChips();
+        updateExportButtonsEnabled();
+
+        worldOutlineTraces = await loadWorldOutlineTraces();
+        syncViewChrome();
+        refillLunarMonths();
+      }
+
+      yearSelect.addEventListener("change", refillLunarMonths);
+      lunarMonthSelect.addEventListener("change", () => void renderCurrentView());
+      colorModeSelect.addEventListener("change", () => void renderCurrentView());
+      viewModeSelect.addEventListener("change", () => void renderCurrentView());
+      citySearch.addEventListener("input", () => {
+        clearTimeout(photonDebounce);
+        photonDebounce = setTimeout(runPhotonSearch, 350);
+      });
+      loadCompareChartsBtn.addEventListener("click", () => void renderCompareView());
+
+      exportCompareNotebookBtn.addEventListener("click", () => {
+        try {
+          const st = requireCompareExportState();
+          const nb = makeCompareNotebookIpynb(st);
+          const safeName = String(st.lunarMonth_id).replace(/[^a-zA-Z0-9._-]/g, "_");
+          const fn = `compare_cities_${st.year}_${safeName}.ipynb`;
+          downloadText(fn, JSON.stringify(nb, null, 2), "application/json");
+        } catch (e) {
+          alert(e.message);
+        }
+      });
+
+      exportComparePdfPyBtn.addEventListener("click", () => {
+        try {
+          const st = requireCompareExportState();
+          const safeName = String(st.lunarMonth_id).replace(/[^a-zA-Z0-9._-]/g, "_");
+          const py = makeComparePdfPy(st);
+          const fn = `export_compare_cities_${st.year}_${safeName}.py`;
+          downloadText(fn, py, "text/x-python;charset=utf-8");
+        } catch (e) {
+          alert(e.message);
+        }
+      });
+
+      init().catch((err) => {
+        console.error(err);
+        document.body.innerHTML = "<p style='padding:16px'>Failed to load map data. Run generate_moon_maps.py first.</p>";
+      });
+    </script>
+  </body>
+</html>
